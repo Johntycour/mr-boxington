@@ -159,11 +159,12 @@ pub(crate) fn probe_access_times(directory: &Path) -> std::io::Result<bool> {
     let file = tempfile::NamedTempFile::new_in(directory)?;
     std::io::Write::write_all(&mut file.as_file(), b"access time probe")?;
     let past = SystemTime::now() - 2 * ACCESS_TIME_SLACK;
-    file.as_file().set_times(
-        std::fs::FileTimes::new()
-            .set_accessed(past)
-            .set_modified(past),
-    )?;
+    // Only the access time moves back. A `relatime` mount refreshes it only
+    // when it is older than the modification time, so leaving the modification
+    // time at the present is what makes the probe tell `relatime` from
+    // `noatime` instead of reporting every `relatime` mount as `noatime`.
+    file.as_file()
+        .set_times(std::fs::FileTimes::new().set_accessed(past))?;
     std::fs::File::open(file.path())?.read_to_end(&mut Vec::new())?;
     Ok(std::fs::metadata(file.path())?.accessed()? > past + ACCESS_TIME_SLACK)
 }
